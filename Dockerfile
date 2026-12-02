@@ -11,6 +11,8 @@ RUN pip install --prefer-binary -r backend/requirements.txt
 COPY backend/app backend/app
 COPY frontend frontend
 COPY sdk sdk
+# the in-app "How to use" page reads these
+COPY HOW_TO_USE.md RULES_FORMAT.md ./
 
 # run as a normal user, not root
 RUN useradd --create-home qh && mkdir -p /app/backend/data && chown -R qh /app

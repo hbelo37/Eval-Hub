@@ -535,3 +535,10 @@ def test_hosted_hub_refuses_private_agent_urls(monkeypatch):
         r = c.post(f"/api/agents/{a['id']}/try", json={"input": {"prompt": "x"}, "url": url})
         assert r.status_code == 400 and "private or local address" in r.json()["detail"], url
     assert main._private_address("https://example.com/api") is None
+
+
+def test_guides_are_served_for_the_how_to_use_page():
+    r = c.get("/api/guides/how-to-use")
+    assert r.status_code == 200 and r.text.startswith("# How to use Quality Hub")
+    assert c.get("/api/guides/rules-format").status_code == 200
+    assert c.get("/api/guides/README").status_code == 404

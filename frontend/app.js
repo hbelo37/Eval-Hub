@@ -212,6 +212,7 @@ const routes = [
   [/^#\/batch\/(\d+)(?:\/(\w+))?$/, batchPage],
   [/^#\/run\/(\d+)$/, runPage],
   [/^#\/new-agent$/, newAgentPage],
+  [/^#\/guide(?:\/([\w-]+))?(?:\/([\w-]+))?$/, guidePage],
 ];
 async function route() {
   const hash = location.hash || '#/';
@@ -262,7 +263,116 @@ async function overviewPage() {
       h('div', { class: 'note' }, `${r.evaluators_enabled} of ${r.evaluators} evaluators on · ${r.gold_sets} gold set${r.gold_sets === 1 ? '' : 's'}` +
         (r.latest_batch ? ` · last QC ${fmt.day(r.latest_batch.created_at)}` : '')));
   });
-  $app.replaceChildren(head, rows.length ? h('div', { class: 'grid' }, cards) : h('div', { class: 'card empty' }, 'No agents yet. Add one to start.'));
+  $app.replaceChildren(head, rows.length ? h('div', { class: 'grid' }, cards) : h('div', { class: 'card empty' }, 'No agents yet. Add one to start, or read ',
+    h('a', { href: '#/guide' }, 'How to use'), ' for a step-by-step walk-through.'));
+}
+
+// ------------------------------------------------------------------ how to use
+// The guides are the Markdown files at the repository root (HOW_TO_USE.md, RULES_FORMAT.md), rendered here
+// with a small renderer for the parts they use: headings, lists, tables, code, bold, italics and links.
+const GUIDE_TITLES = { 'how-to-use': 'How to use', 'rules-format': 'Rule file format' };
+const GUIDE_LINKS = { 'HOW_TO_USE.md': '#/guide', 'RULES_FORMAT.md': '#/guide/rules-format' };
+// the guide section for each agent tab
+const TAB_GUIDE = { io: 'step-2', gold: 'step-3', lists: 'step-4', evaluators: 'step-5', connect: 'step-7', qc: 'step-8', live: 'step-9' };
+
+const guideSlug = (text) => {
+  const step = text.match(/^(\d+)\./);
+  return step ? 'step-' + step[1] : text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+};
+
+function mdInline(text) {
+  const out = [];
+  const re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)]+)\)/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1] !== undefined) out.push(h('code', {}, m[1]));
+    else if (m[2] !== undefined) out.push(h('strong', {}, mdInline(m[2])));
+    else if (m[3] !== undefined) out.push(h('em', {}, mdInline(m[3])));
+    else {
+      const target = GUIDE_LINKS[m[5]] || (/^https?:\/\//.test(m[5]) ? m[5] : null);
+      out.push(target ? h('a', { href: target, target: target.startsWith('#') ? null : '_blank', rel: 'noopener' }, mdInline(m[4])) : mdInline(m[4]));
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+const MD_BLOCK_START = /^(#|\||\s*```|-{3,}|\s*(-|\d+\.) )/;
+
+function mdBlocks(lines) {
+  const out = [];
+  const indent = (l) => l.match(/^ */)[0].length;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    let m;
+    if ((m = line.match(/^(#{1,4}) (.*)$/))) {
+      const level = Math.max(m[1].length, 2);   // the page's own title is the only h1
+      out.push(h('h' + level, { id: 'g-' + guideSlug(m[2].replace(/\*/g, '')) }, mdInline(m[2])));
+      i++;
+    } else if (/^-{3,}\s*$/.test(line)) {
+      out.push(h('hr')); i++;
+    } else if (line.trim().startsWith('```')) {
+      const pad = indent(line), code = [];
+      for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) code.push(lines[i].slice(pad));
+      i++;
+      out.push(h('pre', { class: 'guide-code' }, h('code', {}, code.join('\n'))));
+    } else if (line.startsWith('|')) {
+      const rows = [];
+      for (; i < lines.length && lines[i].startsWith('|'); i++) rows.push(lines[i]);
+      const cells = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const body = rows.slice(2).map(cells);
+      out.push(h('div', { class: 'table-wrap' }, h('table', { class: 'guide-table' },
+        h('thead', {}, h('tr', {}, cells(rows[0]).map((c) => h('th', {}, mdInline(c))))),
+        h('tbody', {}, body.map((r) => h('tr', {}, r.map((c) => h('td', {}, mdInline(c)))))))));
+    } else if ((m = line.match(/^( *)(-|\d+\.) /))) {
+      const ordered = m[2] !== '-', base = m[1].length, items = [];
+      while (i < lines.length) {
+        const im = lines[i].match(/^( *)(-|\d+\.) (.*)$/);
+        if (!im || im[1].length !== base || (im[2] !== '-') !== ordered) break;
+        const inner = base + im[2].length + 1, sub = [im[3]];
+        for (i++; i < lines.length; i++) {
+          const l = lines[i];
+          if (l.trim() && indent(l) < inner) break;
+          if (!l.trim() && !(lines[i + 1] && lines[i + 1].trim() && indent(lines[i + 1]) >= inner)) break;
+          sub.push(l.slice(inner));
+        }
+        items.push(sub);
+      }
+      out.push(h(ordered ? 'ol' : 'ul', {}, items.map((sub) => {
+        // the item's own text runs on until a blank line or a nested block
+        let j = 1;
+        while (j < sub.length && sub[j].trim() && !MD_BLOCK_START.test(sub[j])) j++;
+        return h('li', {}, mdInline(sub.slice(0, j).map((l) => l.trim()).join(' ')), mdBlocks(sub.slice(j)));
+      })));
+    } else {
+      const para = [lines[i++].trim()];   // always take one line, so an odd line can't stall the loop
+      for (; i < lines.length && lines[i].trim() && !MD_BLOCK_START.test(lines[i]); i++) para.push(lines[i].trim());
+      out.push(h('p', {}, mdInline(para.join(' '))));
+    }
+  }
+  return out;
+}
+
+async function guidePage(name = 'how-to-use', section) {
+  if (!GUIDE_TITLES[name]) { section = name; name = 'how-to-use'; }
+  setCrumbs([{ label: 'All agents', href: '#/' }, { label: GUIDE_TITLES[name] }]);
+  const r = await fetch(`/api/guides/${name}`, { headers: TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {} });
+  if (!r.ok) throw new Error(r.status === 404 ? 'the guide is missing on this server' : r.statusText);
+  const lines = (await r.text()).split('\n');
+  const titleAt = lines.findIndex((l) => l.startsWith('# '));
+  const title = titleAt >= 0 ? lines.splice(titleAt, 1)[0].slice(2) : GUIDE_TITLES[name];
+  const blocks = mdBlocks(lines);
+  const sections = blocks.filter((b) => b.tagName === 'H2');
+  const toc = sections.length > 3 ? h('nav', { class: 'card guide-toc', 'aria-label': 'Contents' }, h('h3', {}, 'Contents'),
+    h('ol', {}, sections.map((s) => h('li', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); s.scrollIntoView({ behavior: 'smooth' }); } }, s.textContent))))) : null;
+  $app.replaceChildren(h('div', { class: toc ? 'guide-layout' : '' }, toc,
+    h('article', { class: 'card guide' }, h('h1', {}, title), blocks)));
+  const target = section && document.getElementById('g-' + section);
+  if (target) requestAnimationFrame(() => target.scrollIntoView());
 }
 
 async function newAgentPage() {
@@ -299,7 +409,8 @@ async function agentPage(id, tab = 'qc') {
   const body = h('div', { class: 'stack' });
   $app.replaceChildren(
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, a.name), h('p', { class: 'sub' }, a.description || '')),
-      h('div', { class: 'note' }, 'Overall target ≥ ' + fmt.n(a.overall_target))),
+      h('div', { class: 'row note' }, h('span', {}, 'Overall target ≥ ' + fmt.n(a.overall_target)),
+        h('a', { href: TAB_GUIDE[tab] ? '#/guide/' + TAB_GUIDE[tab] : '#/guide', title: 'Step-by-step guide for this tab' }, 'How to use this tab'))),
     h('nav', { class: 'tabs' }, AGENT_TABS.map(([k, l]) => h('a', { href: `#/agent/${id}/${k}`, class: k === tab ? 'on' : '' }, l)),
       h('span', { class: 'tabs-gap', 'aria-hidden': 'true' }),
       AGENT_TABS_RIGHT.map(([k, l]) => h('a', { href: `#/agent/${id}/${k}`, class: k === tab ? 'on' : '' }, l))),

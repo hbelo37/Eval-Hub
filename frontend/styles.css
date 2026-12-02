@@ -218,3 +218,30 @@ details.more > summary { cursor: pointer; color: var(--muted); font-size: 12.5px
 details.card > summary { cursor: pointer; font-weight: 600; }
 
 .signin { max-width: 420px; margin: 48px auto; }
+
+/* How to use page */
+.help-link { color: var(--gray-600); font-size: 14px; font-weight: 500; white-space: nowrap; flex: none; }
+.help-link:hover { color: var(--accent-strong); }
+.guide-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+.guide-toc { position: sticky; top: 84px; gap: 8px; }
+.guide-toc ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.guide { max-width: 860px; gap: 0; padding: 24px 28px; line-height: 1.6; color: var(--gray-700); }
+.guide h1 { margin-bottom: 8px; }
+.guide h2 { margin: 28px 0 8px; scroll-margin-top: 84px; color: var(--gray-900); font-weight: 600; }
+.guide h3 { margin: 20px 0 6px; scroll-margin-top: 84px; }
+.guide p { margin: 8px 0; }
+.guide ul, .guide ol { margin: 6px 0; padding-left: 22px; }
+.guide li { margin: 4px 0; }
+.guide li > ul, .guide li > ol, .guide li > p, .guide li > pre { margin: 6px 0; }
+.guide hr { border: 0; border-top: 1px solid var(--line); margin: 24px 0 4px; }
+.guide code { background: var(--gray-50); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.guide pre.guide-code { background: var(--gray-50); border: 1px solid var(--line); border-radius: var(--radius-ctl); padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+.guide pre.guide-code code { background: none; border: 0; padding: 0; }
+.guide .table-wrap { overflow-x: auto; margin: 10px 0; }
+.guide-table th { position: static; white-space: normal; font-size: 13px; padding: 8px 10px; }
+.guide-table td { font-size: 13px; padding: 8px 10px; }
+@media (max-width: 860px) {
+  .guide-layout { grid-template-columns: 1fr; }
+  .guide-toc { position: static; }
+  .guide { padding: 16px; }
+}

@@ -1503,6 +1503,21 @@ def template(kind: str, agent_id: Optional[int] = None, db: Session = Depends(ge
 
 # ============================================================== frontend
 
+# guides shown on the dashboard's "How to use" page; the Markdown files at the repository root are the source
+GUIDES = {"how-to-use": "HOW_TO_USE.md", "rules-format": "RULES_FORMAT.md"}
+
+
+@app.get("/api/guides/{name}")
+def guide(name: str):
+    if name not in GUIDES:
+        raise HTTPException(404, "No such guide")
+    path = os.path.join(ROOT, GUIDES[name])
+    if not os.path.exists(path):
+        raise HTTPException(404, "Guide not found")
+    with open(path, encoding="utf-8") as f:
+        return Response(f.read(), media_type="text/markdown; charset=utf-8")
+
+
 @app.get("/")
 def index():
     return FileResponse(os.path.join(FRONTEND, "index.html"))

@@ -10,7 +10,8 @@ QC: gold set + outputs file ──────────┘                   
 QC: rubric ratings and counts in the dashboard ────────────┘
 ```
 
-**New here?** [HOW_TO_USE.md](HOW_TO_USE.md) walks through it step by step, from adding an agent to live monitoring.
+**New here?** [HOW_TO_USE.md](HOW_TO_USE.md) walks through it step by step, from adding an agent to live monitoring. The same guide is in the app
+(**How to use** in the top bar, and *How to use this tab* on each agent page), so a deployed hub shows it too.
 
 ## Put it live
 
