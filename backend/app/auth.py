@@ -14,8 +14,10 @@ legacy shared secret, with SUPABASE_JWT_SECRET.
 """
 
 import os
+import re
 from functools import lru_cache
 from typing import Optional
+from urllib.parse import urlparse
 
 import jwt
 
@@ -27,11 +29,22 @@ def enabled() -> bool:
     return bool(os.environ.get("SUPABASE_URL", "").strip())
 
 
+def supabase_url() -> str:
+    """The project address, e.g. https://abcd1234.supabase.co. Anything after it is dropped (a copied
+    .../rest/v1/ breaks sign-in), and a dashboard link .../project/<ref> is turned into the project address."""
+    raw = os.environ.get("SUPABASE_URL", "").strip()
+    u = urlparse(raw if "://" in raw else "https://" + raw)
+    m = re.search(r"/project/([a-z0-9]+)", u.path)
+    if u.hostname in ("supabase.com", "app.supabase.com") and m:
+        return f"https://{m.group(1)}.supabase.co"
+    return f"{u.scheme or 'https'}://{u.netloc}"
+
+
 def public_config() -> dict:
     """What the browser needs to show the sign-in screen (the anon key is public by design)."""
     if not enabled():
         return {"enabled": False}
-    return {"enabled": True, "supabase_url": os.environ["SUPABASE_URL"].rstrip("/"),
+    return {"enabled": True, "supabase_url": supabase_url(),
             "anon_key": os.environ.get("SUPABASE_ANON_KEY", ""), "approval": approval_mode(), "self_signup": self_signup()}
 
 
@@ -81,7 +94,7 @@ def user_from_token(token: Optional[str]) -> str:
                 raise AuthError(401, "This token needs SUPABASE_JWT_SECRET on the server")
             claims = jwt.decode(token, secret, algorithms=["HS256"], audience="authenticated")
         else:
-            key = _jwks_client(os.environ["SUPABASE_URL"].rstrip("/")).get_signing_key_from_jwt(token)
+            key = _jwks_client(supabase_url()).get_signing_key_from_jwt(token)
             claims = jwt.decode(token, key.key, algorithms=["ES256", "RS256"], audience="authenticated")
     except AuthError:
         raise

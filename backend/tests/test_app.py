@@ -555,6 +555,17 @@ def test_admin_approves_new_people(monkeypatch):
     assert c.get("/api/agents", headers=as_("later@example.com")).status_code == 200
 
 
+def test_supabase_url_keeps_only_the_project_address(monkeypatch):
+    from app import auth
+    for given in ("https://abcd1234.supabase.co", "https://abcd1234.supabase.co/", "https://abcd1234.supabase.co/rest/v1/",
+                  "abcd1234.supabase.co", " https://abcd1234.supabase.co/auth/v1 ",
+                  "https://supabase.com/dashboard/project/abcd1234/settings/api"):
+        monkeypatch.setenv("SUPABASE_URL", given)
+        assert auth.supabase_url() == "https://abcd1234.supabase.co", given
+    monkeypatch.setenv("SUPABASE_URL", "https://auth.mycompany.com/some/path")   # a custom domain stays
+    assert auth.supabase_url() == "https://auth.mycompany.com"
+
+
 def test_upload_size_limit():
     from app import main
     old = main.MAX_UPLOAD_MB
