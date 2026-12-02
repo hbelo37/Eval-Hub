@@ -27,8 +27,8 @@ folder: Render deploys from a repository.
    by design: the browser uses it to sign in.
 4. **Sign-in**: *Authentication → Sign In / Providers*: **Email** provider on, all other providers off. Then choose:
    - **You approve people** (recommended): leave **Allow new users to sign up** *on* and set `ADMIN_EMAILS` on Render.
-     Anyone can request a sign-in link, but Quality Hub shows them "Waiting for approval" and no data until an admin
-     approves them on the *Access* page.
+     People without access get no email: entering their address sends an access request to the *Access* page, and
+     once an admin approves it they get a sign-in link the next time they enter their email.
    - **A fixed list**: leave **Allow new users to sign up** *on*, leave `ADMIN_EMAILS` empty and list the emails in
      `ALLOWED_EMAILS`. Only those emails get in.
    - **Invite in Supabase**: turn **Allow new users to sign up** *off*, leave both lists empty, and invite people in
@@ -75,8 +75,9 @@ folder: Render deploys from a repository.
 
 1. Open the URL, enter your email, click the link in the email. You land in Quality Hub, signed in; your email
    shows in the top bar and in the Activity tab. As an admin you also see **Access** in the top bar.
-2. **Letting people in** (with `ADMIN_EMAILS`): send them the URL. When they sign in the first time they see "Waiting
-   for approval", and the **Access** link in your top bar shows how many are waiting. *Approve* or *Reject* them there;
+2. **Letting people in** (with `ADMIN_EMAILS`): send them the URL. When they enter their email the first time, no
+   sign-in email is sent; they're told the admin has been asked, and the **Access** link in your top bar shows how many
+   are waiting. *Approve* or *Reject* them there;
    *Approve in advance* lets someone in before they sign in, and *Remove access* takes it away at once. Quality Hub
    does not email you about new requests, so check the Access page (or tell people to message you).
 3. The database starts empty: **+ Add agent**, then upload the gold set, reference data (e.g. `rules.json`), and add

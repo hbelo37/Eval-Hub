@@ -48,12 +48,29 @@ function signInScreen(message) {
   setCrumbs([]);
   const email = h('input', { id: 'signin-email', type: 'email', placeholder: 'you@company.com', autocomplete: 'email', required: true, style: { width: '100%' } });
   const note = h('p', { class: 'note' }, message || (AUTH.approval
-    ? 'Enter your work email and we\'ll send you a sign-in link. The first time, an admin approves your access.'
+    ? 'Enter your work email. If you have access we\'ll send you a sign-in link; if not, your request goes to an admin.'
     : 'Quality Hub is invite-only. Enter the email you were invited with and we\'ll send you a sign-in link.'));
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Send sign-in link');
   $app.replaceChildren(h('form', { class: 'card stack signin', onsubmit: async (e) => {
     e.preventDefault();
     btn.disabled = true;
+    // Quality Hub decides first: only people with access get an email; others become an access request for the admins
+    let ask = { send_link: true };
+    try {
+      const r = await fetch('/api/auth/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.value.trim() }) });
+      ask = await r.json();
+      if (!r.ok) { btn.disabled = false; note.textContent = ask.detail || r.statusText; note.className = 'note warn-text'; return; }
+    } catch (_) { /* server unreachable: let Supabase decide */ }
+    if (!ask.send_link) {
+      btn.disabled = false;
+      note.textContent = {
+        pending: `You don't have access yet. Your request has been sent to the admin; once they approve it, come back here and sign in with ${email.value.trim()}.`,
+        rejected: `${email.value.trim()} does not have access to this Quality Hub. Contact the admin if you think this is a mistake.`,
+        not_invited: `${email.value.trim()} has not been invited. Ask the admin to give you access.`,
+      }[ask.access] || 'You do not have access to this Quality Hub.';
+      note.className = 'note warn-text';
+      return;
+    }
     const { error } = await SB.auth.signInWithOtp({ email: email.value.trim(), options: { shouldCreateUser: !!AUTH.self_signup, emailRedirectTo: location.origin + location.pathname } });
     btn.disabled = false;
     note.textContent = !error ? `Check ${email.value.trim()} for a sign-in link (and the spam folder). You can close this tab.`

@@ -533,6 +533,13 @@ def test_admin_approves_new_people(monkeypatch):
 
     boss, new = as_("boss@example.com"), as_("new.person@example.com")
     assert c.get("/api/auth/config").json()["approval"] is True
+    # the sign-in screen asks first: no email for people without access; their request goes to the admin
+    ask = c.post("/api/auth/request", json={"email": "Asker@Example.com"}).json()
+    assert ask == {"send_link": False, "access": "pending"}
+    assert c.post("/api/auth/request", json={"email": "boss@example.com"}).json()["send_link"] is True
+    assert c.post("/api/auth/request", json={"email": "not-an-email"}).status_code == 400
+    asked = [x["email"] for x in c.get("/api/access", headers=boss).json()["requests"]]
+    assert "asker@example.com" in asked
     assert c.get("/api/agents", headers=boss).status_code == 200            # admins always get in
     r = c.get("/api/agents", headers=new)                                    # first sign-in asks for access
     assert r.status_code == 403 and r.json()["access"] == "pending"
@@ -552,6 +559,7 @@ def test_admin_approves_new_people(monkeypatch):
     assert r.status_code == 403 and r.json()["access"] == "rejected"
 
     c.post("/api/access", headers=boss, json={"email": "Later@Example.com"})  # approve before they sign in
+    assert c.post("/api/auth/request", json={"email": "later@example.com"}).json()["send_link"] is True
     assert c.get("/api/agents", headers=as_("later@example.com")).status_code == 200
 
 

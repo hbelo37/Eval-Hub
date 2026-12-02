@@ -112,6 +112,23 @@ def auth_config():
     return auth.public_config()
 
 
+class SignInRequest(BaseModel):
+    email: str = Field(..., max_length=255)
+
+
+@app.post("/api/auth/request")
+def request_sign_in(body: SignInRequest):
+    """Asked by the sign-in screen before Supabase sends a link: people who may use the hub get a link; anyone else
+    gets no email, and (with ADMIN_EMAILS) their access request goes to the admins' Access page."""
+    email = body.email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "Enter a valid email address")
+    if not auth.enabled():
+        return {"send_link": False, "access": "open"}
+    status = access_status(email)
+    return {"send_link": status in ("admin", "approved"), "access": status}
+
+
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
     db.execute(text("select 1"))
