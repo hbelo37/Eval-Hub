@@ -495,7 +495,7 @@ def test_supabase_sign_in_invited_only(monkeypatch):
         return pyjwt.encode({"email": email, "aud": "authenticated", "exp": int(time.time()) + exp}, secret, algorithm="HS256")
 
     cfg = c.get("/api/auth/config").json()
-    assert cfg == {"enabled": True, "supabase_url": "https://example.supabase.co", "anon_key": "anon-public-key", "approval": False}
+    assert cfg == {"enabled": True, "supabase_url": "https://example.supabase.co", "anon_key": "anon-public-key", "approval": False, "self_signup": True}
     assert c.get("/api/health").status_code == 200
     assert c.get("/").status_code == 200                       # the page itself loads (it shows the sign-in screen)
     assert c.get("/api/agents").status_code == 401             # data needs a sign-in

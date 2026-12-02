@@ -54,10 +54,17 @@ function signInScreen(message) {
   $app.replaceChildren(h('form', { class: 'card stack signin', onsubmit: async (e) => {
     e.preventDefault();
     btn.disabled = true;
-    const { error } = await SB.auth.signInWithOtp({ email: email.value.trim(), options: { shouldCreateUser: !!AUTH.approval, emailRedirectTo: location.origin + location.pathname } });
+    const { error } = await SB.auth.signInWithOtp({ email: email.value.trim(), options: { shouldCreateUser: !!AUTH.self_signup, emailRedirectTo: location.origin + location.pathname } });
     btn.disabled = false;
-    note.textContent = error ? (/signups? not allowed|not found|invalid/i.test(error.message) ? 'That email has not been invited. Ask an admin to invite you.' : error.message)
-      : `Check ${email.value.trim()} for a sign-in link. You can close this tab.`;
+    note.textContent = !error ? `Check ${email.value.trim()} for a sign-in link (and the spam folder). You can close this tab.`
+      : /signups? not allowed/i.test(error.message)
+        ? (AUTH.self_signup
+          ? 'No link sent: sign-ups are turned off in Supabase. Admin: turn on "Allow new users to sign up" (Supabase → Authentication → Sign In / Providers).'
+          : 'That email has not been invited. Ask an admin to invite you.')
+        : /rate limit/i.test(error.message) ? 'Too many sign-in emails were sent. Wait a few minutes and try again.'
+        : /not authori[sz]ed/i.test(error.message)
+          ? 'No link sent: Supabase\'s built-in email only reaches members of the Supabase team. Admin: set up your own email sender (Supabase → Authentication → Emails → SMTP Settings).'
+          : 'No link sent: ' + error.message;
     note.className = error ? 'note warn-text' : 'note';
   } }, h('h1', {}, 'Sign in'), note, h('label', { class: 'field' }, h('span', {}, 'Work email'), email), h('div', {}, btn)));
 }

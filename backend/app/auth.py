@@ -32,7 +32,7 @@ def public_config() -> dict:
     if not enabled():
         return {"enabled": False}
     return {"enabled": True, "supabase_url": os.environ["SUPABASE_URL"].rstrip("/"),
-            "anon_key": os.environ.get("SUPABASE_ANON_KEY", ""), "approval": approval_mode()}
+            "anon_key": os.environ.get("SUPABASE_ANON_KEY", ""), "approval": approval_mode(), "self_signup": self_signup()}
 
 
 def _emails(var: str) -> set:
@@ -45,6 +45,12 @@ def allowed_emails() -> set:
 
 def admin_emails() -> set:
     return _emails("ADMIN_EMAILS")
+
+
+def self_signup() -> bool:
+    """Anyone may get a sign-in link because Quality Hub itself decides who gets in (admins approve, or
+    ALLOWED_EMAILS). Without either list, Supabase's own user list is the only lock, so links go to existing users only."""
+    return approval_mode() or bool(allowed_emails())
 
 
 def approval_mode() -> bool:

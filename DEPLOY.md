@@ -29,13 +29,17 @@ folder: Render deploys from a repository.
    - **You approve people** (recommended): leave **Allow new users to sign up** *on* and set `ADMIN_EMAILS` on Render.
      Anyone can request a sign-in link, but Quality Hub shows them "Waiting for approval" and no data until an admin
      approves them on the *Access* page.
-   - **Invite-only**: turn **Allow new users to sign up** *off*, leave `ADMIN_EMAILS` empty, and invite people in
-     Supabase (step 6).
+   - **A fixed list**: leave **Allow new users to sign up** *on*, leave `ADMIN_EMAILS` empty and list the emails in
+     `ALLOWED_EMAILS`. Only those emails get in.
+   - **Invite in Supabase**: turn **Allow new users to sign up** *off*, leave both lists empty, and invite people in
+     Supabase (step 6). Only people in Supabase's user list get a sign-in link.
+
+   With `ADMIN_EMAILS` or `ALLOWED_EMAILS` set, sign-ups must stay *on*: Quality Hub decides who gets in, and with
+   sign-ups off Supabase only sends links to people already in its user list.
 5. **Where sign-in links go**: *Authentication → URL Configuration*. After Render gives you a URL (step 2.4), set
    **Site URL** to it (e.g. `https://quality-hub.onrender.com`) and add the same URL under **Redirect URLs**.
-6. **Invite people** (invite-only setup): *Authentication → Users → Add user → Send invitation* for each email. Add the
-   same emails to `ALLOWED_EMAILS` on Render (a second lock on the server). With `ADMIN_EMAILS` set, skip this: people
-   sign in themselves and you approve them.
+6. **Invite people** (only for the *Invite in Supabase* setup): *Authentication → Users → Add user → Send invitation*
+   for each email. With `ADMIN_EMAILS` or `ALLOWED_EMAILS` set, skip this: people sign in themselves.
 7. **Emails to people outside your Supabase team**: Supabase's built-in email sender only delivers to members of your
    Supabase organisation and only a few emails an hour. To invite anyone else, set up your own email sender under
    *Authentication → Emails → SMTP Settings* (e.g. Resend, SendGrid, Postmark, or your company's SMTP).
