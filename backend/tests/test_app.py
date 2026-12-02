@@ -495,7 +495,7 @@ def test_supabase_sign_in_invited_only(monkeypatch):
         return pyjwt.encode({"email": email, "aud": "authenticated", "exp": int(time.time()) + exp}, secret, algorithm="HS256")
 
     cfg = c.get("/api/auth/config").json()
-    assert cfg == {"enabled": True, "supabase_url": "https://example.supabase.co", "anon_key": "anon-public-key"}
+    assert cfg == {"enabled": True, "supabase_url": "https://example.supabase.co", "anon_key": "anon-public-key", "approval": False}
     assert c.get("/api/health").status_code == 200
     assert c.get("/").status_code == 200                       # the page itself loads (it shows the sign-in screen)
     assert c.get("/api/agents").status_code == 401             # data needs a sign-in
@@ -514,6 +514,44 @@ def test_supabase_sign_in_invited_only(monkeypatch):
     key = a["api_key"]
     assert c.post("/api/ingest", headers={"X-API-Key": key}, json={"runs": [{"output": {"x": 1}}]}).status_code == 200  # agents use their key
     assert c.get("/api/me", headers=ok).json()["email"] == "qc@example.com"
+
+
+
+def test_admin_approves_new_people(monkeypatch):
+    import time
+    import jwt as pyjwt
+    secret = "test-secret-at-least-32-characters-long!!"
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", secret)
+    monkeypatch.setenv("ADMIN_EMAILS", "boss@example.com")
+    monkeypatch.delenv("ALLOWED_EMAILS", raising=False)
+
+    def as_(email):
+        t = pyjwt.encode({"email": email, "aud": "authenticated", "exp": int(time.time()) + 3600}, secret, algorithm="HS256")
+        return {"Authorization": f"Bearer {t}"}
+
+    boss, new = as_("boss@example.com"), as_("new.person@example.com")
+    assert c.get("/api/auth/config").json()["approval"] is True
+    assert c.get("/api/agents", headers=boss).status_code == 200            # admins always get in
+    r = c.get("/api/agents", headers=new)                                    # first sign-in asks for access
+    assert r.status_code == 403 and r.json()["access"] == "pending"
+    me = c.get("/api/me", headers=new).json()
+    assert me["access"] == "pending" and not me["is_admin"]
+    assert c.get("/api/access", headers=new).status_code == 403             # only admins manage access
+
+    me = c.get("/api/me", headers=boss).json()
+    assert me["is_admin"] and me["pending_requests"] >= 1
+    req = next(x for x in c.get("/api/access", headers=boss).json()["requests"] if x["email"] == "new.person@example.com")
+    assert req["status"] == "pending"
+    assert c.patch(f"/api/access/{req['id']}", headers=boss, json={"status": "approved"}).json()["decided_by"] == "boss@example.com"
+    assert c.get("/api/agents", headers=new).status_code == 200             # in once approved
+
+    c.patch(f"/api/access/{req['id']}", headers=boss, json={"status": "rejected"})
+    r = c.get("/api/agents", headers=new)                                    # removing access works at once
+    assert r.status_code == 403 and r.json()["access"] == "rejected"
+
+    c.post("/api/access", headers=boss, json={"email": "Later@Example.com"})  # approve before they sign in
+    assert c.get("/api/agents", headers=as_("later@example.com")).status_code == 200
 
 
 def test_upload_size_limit():

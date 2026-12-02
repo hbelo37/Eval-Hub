@@ -6,6 +6,8 @@ Agents ─── runs via the SDK (agent API key) ──────────
 ```
 
 - **Supabase** holds the data (Postgres) and the sign-in (Auth).
+- **Who gets in**: with `ADMIN_EMAILS` set, anyone can ask for access by signing in, and an admin approves them on the
+  *Access* page (top bar). Without it, only people you invite in Supabase get in.
 - **Render** runs the Quality Hub server from this repository's `Dockerfile` (`render.yaml` describes it).
 - Without Supabase settings the server runs exactly as on a laptop (SQLite, no sign-in), so local use is unchanged.
 
@@ -23,12 +25,17 @@ folder: Render deploys from a repository.
 3. **Project URL and public key**: *Project Settings → API Keys*. Copy the **Project URL** (`SUPABASE_URL`, e.g.
    `https://abcd1234.supabase.co`) and the **anon** key (*Legacy API keys* tab; `SUPABASE_ANON_KEY`). This key is public
    by design: the browser uses it to sign in.
-4. **Invite-only sign-in**: *Authentication → Sign In / Providers*:
-   - **Email** provider on; turn **Allow new users to sign up** off. Then only invited people can get a sign-in link.
+4. **Sign-in**: *Authentication → Sign In / Providers*: **Email** provider on, all other providers off. Then choose:
+   - **You approve people** (recommended): leave **Allow new users to sign up** *on* and set `ADMIN_EMAILS` on Render.
+     Anyone can request a sign-in link, but Quality Hub shows them "Waiting for approval" and no data until an admin
+     approves them on the *Access* page.
+   - **Invite-only**: turn **Allow new users to sign up** *off*, leave `ADMIN_EMAILS` empty, and invite people in
+     Supabase (step 6).
 5. **Where sign-in links go**: *Authentication → URL Configuration*. After Render gives you a URL (step 2.4), set
    **Site URL** to it (e.g. `https://quality-hub.onrender.com`) and add the same URL under **Redirect URLs**.
-6. **Invite people**: *Authentication → Users → Add user → Send invitation* for each email. Add the same emails to
-   `ALLOWED_EMAILS` on Render (a second lock on the server).
+6. **Invite people** (invite-only setup): *Authentication → Users → Add user → Send invitation* for each email. Add the
+   same emails to `ALLOWED_EMAILS` on Render (a second lock on the server). With `ADMIN_EMAILS` set, skip this: people
+   sign in themselves and you approve them.
 7. **Emails to people outside your Supabase team**: Supabase's built-in email sender only delivers to members of your
    Supabase organisation and only a few emails an hour. To invite anyone else, set up your own email sender under
    *Authentication → Emails → SMTP Settings* (e.g. Resend, SendGrid, Postmark, or your company's SMTP).
@@ -37,20 +44,23 @@ folder: Render deploys from a repository.
 
 ## 2. Render: the Quality Hub server
 
-1. **Put this folder in a private GitHub repository** (Render deploys from Git). From this folder:
-   ```bash
-   git init && git add . && git commit -m "Quality Hub"
-   ```
-   then create an empty **private** repository on GitHub and follow its "push an existing repository" commands.
-   `.gitignore` already keeps out the local database, Python environments, `.env` files and a local `samples/` folder.
-2. In Render: **New → Blueprint**, connect the repository. Render reads `render.yaml` and asks for the values marked
-   `sync: false`:
+1. **Put this folder in a GitHub repository** (Render deploys from Git). `.gitignore` already keeps out the local
+   database, Python environments, `.env` files and a local `samples/` folder.
+2. In Render, either
+   - **New → Web Service** (works on the **Free** instance type): connect the repository, Language **Docker**, Branch
+     `main`, Instance type **Free** (or a paid one), *Advanced → Health Check Path* `/api/health`, and add the variables
+     below under **Environment Variables**; or
+   - **New → Blueprint**: Render reads `render.yaml` (paid *Starter* plan; change `plan:` to `free` for the free one)
+     and asks for the values marked `sync: false`.
+
+   The variables:
    | Variable | Value |
    |---|---|
    | `DATABASE_URL` | the session pooler URI with your password (1.2) |
    | `SUPABASE_URL` | the Project URL (1.3) |
    | `SUPABASE_ANON_KEY` | the anon key (1.3) |
-   | `ALLOWED_EMAILS` | e.g. `you@company.com, qc.lead@company.com` |
+   | `ADMIN_EMAILS` | you (and anyone else who approves people), e.g. `you@company.com` |
+   | `ALLOWED_EMAILS` | optional: people approved in advance, e.g. `qc.lead@company.com` |
    | `SUPABASE_JWT_SECRET` | only for legacy-secret projects (1.8); otherwise leave empty |
 3. **Apply**. The first build takes a few minutes. The `starter` plan stays on; the `free` plan sleeps after 15 idle
    minutes (the first request then takes about a minute).
@@ -59,17 +69,21 @@ folder: Render deploys from a repository.
 
 ## 3. First sign-in and set-up
 
-1. Open the URL, enter your invited email, click the link in the email. You land in Quality Hub, signed in; your email
-   shows in the top bar and in the Activity tab.
-2. The database starts empty: **+ Add agent**, then upload the gold set, reference data (e.g. `rules.json`), and add
+1. Open the URL, enter your email, click the link in the email. You land in Quality Hub, signed in; your email
+   shows in the top bar and in the Activity tab. As an admin you also see **Access** in the top bar.
+2. **Letting people in** (with `ADMIN_EMAILS`): send them the URL. When they sign in the first time they see "Waiting
+   for approval", and the **Access** link in your top bar shows how many are waiting. *Approve* or *Reject* them there;
+   *Approve in advance* lets someone in before they sign in, and *Remove access* takes it away at once. Quality Hub
+   does not email you about new requests, so check the Access page (or tell people to message you).
+3. The database starts empty: **+ Add agent**, then upload the gold set, reference data (e.g. `rules.json`), and add
    evaluators, or **Evaluators → Import plan** with a plan file (e.g. `ai-search-agent/evals/ai_search_eval_plan.json`).
-3. **Connect the agent**: on the agent's *Connect agent (SDK)* tab, copy the API key, and in the agent's `.env` set
+4. **Connect the agent**: on the agent's *Connect agent (SDK)* tab, copy the API key, and in the agent's `.env` set
    ```
    QH_API_URL=https://<your-render-url>
    QH_API_KEY=<the new key>
    ```
    Restart the agent; its runs now appear under Live monitoring.
-4. **Try the agent / Test by running the agent** need the agent at a **public** URL. The hosted Quality Hub refuses
+5. **Try the agent / Test by running the agent** need the agent at a **public** URL. The hosted Quality Hub refuses
    `localhost` and private network addresses (it cannot reach your laptop, and must not reach internal systems).
    Agents on your laptop still log runs through the SDK.
 
@@ -85,7 +99,8 @@ nothing to run by hand.
 | `DATABASE_URL` | yes (hosted) | Postgres URI; without it, a local SQLite file |
 | `SUPABASE_URL` | yes (hosted) | turns sign-in on |
 | `SUPABASE_ANON_KEY` | yes (hosted) | public key the browser signs in with |
-| `ALLOWED_EMAILS` | recommended | comma separated; only these emails can use the app |
+| `ADMIN_EMAILS` | recommended | comma separated; turns on approval: these people approve everyone else on the Access page |
+| `ALLOWED_EMAILS` | no | comma separated; approved in advance (with `ADMIN_EMAILS`), or the only emails allowed (without it) |
 | `SUPABASE_JWT_SECRET` | legacy projects | checks sign-in tokens signed with the legacy secret |
 | `MAX_UPLOAD_MB` | no (25) | largest upload accepted |
 | `BLOCK_PRIVATE_AGENT_URLS` | no | `1` / `0` forces the private-address check on or off (default: on when sign-in is on) |

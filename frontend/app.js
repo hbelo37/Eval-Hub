@@ -33,7 +33,8 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
-// ---- sign-in (hosted Quality Hub: Supabase Auth, invited emails only). Off when the server has no Supabase settings.
+// ---- sign-in (hosted Quality Hub: Supabase Auth). Off when the server has no Supabase settings.
+// With admins set (AUTH.approval), anyone can ask for access by signing in, and an admin approves them on the Access page.
 let AUTH = { enabled: false }, SB = null, TOKEN = '';
 const setToken = (session) => {
   TOKEN = session ? session.access_token : '';
@@ -46,12 +47,14 @@ const setToken = (session) => {
 function signInScreen(message) {
   setCrumbs([]);
   const email = h('input', { id: 'signin-email', type: 'email', placeholder: 'you@company.com', autocomplete: 'email', required: true, style: { width: '100%' } });
-  const note = h('p', { class: 'note' }, message || 'Quality Hub is invite-only. Enter the email you were invited with and we\'ll send you a sign-in link.');
+  const note = h('p', { class: 'note' }, message || (AUTH.approval
+    ? 'Enter your work email and we\'ll send you a sign-in link. The first time, an admin approves your access.'
+    : 'Quality Hub is invite-only. Enter the email you were invited with and we\'ll send you a sign-in link.'));
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Send sign-in link');
   $app.replaceChildren(h('form', { class: 'card stack signin', onsubmit: async (e) => {
     e.preventDefault();
     btn.disabled = true;
-    const { error } = await SB.auth.signInWithOtp({ email: email.value.trim(), options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+    const { error } = await SB.auth.signInWithOtp({ email: email.value.trim(), options: { shouldCreateUser: !!AUTH.approval, emailRedirectTo: location.origin + location.pathname } });
     btn.disabled = false;
     note.textContent = error ? (/signups? not allowed|not found|invalid/i.test(error.message) ? 'That email has not been invited. Ask an admin to invite you.' : error.message)
       : `Check ${email.value.trim()} for a sign-in link. You can close this tab.`;
@@ -59,9 +62,23 @@ function signInScreen(message) {
   } }, h('h1', {}, 'Sign in'), note, h('label', { class: 'field' }, h('span', {}, 'Work email'), email), h('div', {}, btn)));
 }
 
-function showSignedIn(emailAddr) {
+function showSignedIn(emailAddr, me = {}) {
   const who = document.querySelector('.who');
-  who.replaceChildren(h('span', {}, emailAddr), h('button', { class: 'ghost', type: 'button', onclick: async () => { await SB.auth.signOut(); } }, 'Sign out'));
+  const access = me.is_admin ? h('a', { href: '#/access', class: 'access-link' }, 'Access',
+    me.pending_requests ? h('span', { class: 'badge', title: 'People waiting for approval' }, me.pending_requests) : null) : null;
+  who.replaceChildren(access, h('span', {}, emailAddr), h('button', { class: 'ghost', type: 'button', onclick: async () => { await SB.auth.signOut(); } }, 'Sign out'));
+}
+
+function waitingScreen(email, access) {
+  setCrumbs([]);
+  $app.replaceChildren(h('div', { class: 'card stack signin' },
+    h('h1', {}, access === 'pending' ? 'Waiting for approval' : 'No access'),
+    h('p', {}, access === 'pending'
+      ? `Thanks, ${email}. An admin has been asked to approve your access. Come back to this page once they have; you stay signed in.`
+      : `${email} does not have access to this Quality Hub. Ask an admin if you think this is a mistake.`),
+    h('div', { class: 'row' },
+      access === 'pending' ? h('button', { class: 'primary', type: 'button', onclick: () => location.reload() }, 'Check again') : null,
+      h('button', { class: 'ghost', type: 'button', onclick: async () => { await SB.auth.signOut(); } }, 'Sign out'))));
 }
 
 async function start() {
@@ -82,8 +99,10 @@ async function start() {
   const { data } = await SB.auth.getSession();
   if (!data.session) { setToken(null); return signInScreen(); }
   setToken(data.session);
-  showSignedIn(data.session.user.email);
   if (location.hash.includes('access_token')) history.replaceState(null, '', location.pathname);
+  const me = await api('/api/me').catch(() => ({}));
+  showSignedIn(data.session.user.email, me);
+  if (me.access && !['admin', 'approved'].includes(me.access)) return waitingScreen(data.session.user.email, me.access);
   route();
 }
 
@@ -94,8 +113,10 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { method: opts.method || 'GET', headers, body });
   if (!res.ok) {
     let msg = res.statusText;
-    try { const j = await res.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch (_) {}
+    let access = '';
+    try { const j = await res.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); access = j.access || ''; } catch (_) {}
     if (res.status === 401 && AUTH.enabled) signInScreen(msg);
+    if (res.status === 403 && access && AUTH.enabled) waitingScreen(msg.split(' ')[0], access);
     throw new Error(msg);
   }
   return res.json();
@@ -212,6 +233,7 @@ const routes = [
   [/^#\/batch\/(\d+)(?:\/(\w+))?$/, batchPage],
   [/^#\/run\/(\d+)$/, runPage],
   [/^#\/new-agent$/, newAgentPage],
+  [/^#\/access$/, accessPage],
   [/^#\/guide(?:\/([\w-]+))?(?:\/([\w-]+))?$/, guidePage],
 ];
 async function route() {
@@ -265,6 +287,53 @@ async function overviewPage() {
   });
   $app.replaceChildren(head, rows.length ? h('div', { class: 'grid' }, cards) : h('div', { class: 'card empty' }, 'No agents yet. Add one to start, or read ',
     h('a', { href: '#/guide' }, 'How to use'), ' for a step-by-step walk-through.'));
+}
+
+// ------------------------------------------------------------------ access (admins)
+async function accessPage() {
+  setCrumbs([{ label: 'All agents', href: '#/' }, { label: 'Access' }]);
+  const data = await api('/api/access');
+  const refresh = async () => {
+    const me = await api('/api/me').catch(() => null);
+    if (me && SB) showSignedIn(me.email, me);
+    await accessPage();
+  };
+  const decide = async (r, status) => {
+    await api(`/api/access/${r.id}`, { method: 'PATCH', body: { status } });
+    toast(`${r.email}: ${status === 'approved' ? 'approved' : status === 'rejected' ? 'access removed' : status}`);
+    refresh();
+  };
+  const pending = data.requests.filter((r) => r.status === 'pending');
+  const decided = data.requests.filter((r) => r.status !== 'pending');
+  const email = h('input', { type: 'email', placeholder: 'name@company.com', required: true, style: { width: '260px' } });
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Access'),
+      h('p', { class: 'sub' }, 'People who signed in for the first time wait here until you approve them. Approving or removing someone takes effect at once.'))),
+    h('div', { class: 'card' }, h('h2', {}, `Waiting for approval (${pending.length})`),
+      pending.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'access-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Asked'), h('th', {}, ''))),
+        h('tbody', {}, pending.map((r) => h('tr', {}, h('td', {}, r.email), h('td', {}, fmt.date(r.requested_at)),
+          h('td', { class: 'n' }, h('button', { class: 'primary', onclick: () => decide(r, 'approved') }, 'Approve'), ' ',
+            h('button', { class: 'ghost danger', onclick: () => decide(r, 'rejected') }, 'Reject'))))))) :
+        h('p', { class: 'note' }, 'Nobody is waiting.')),
+    h('div', { class: 'card' }, h('h2', {}, 'People'),
+      h('form', { class: 'row', onsubmit: async (e) => {
+        e.preventDefault();
+        await api('/api/access', { method: 'POST', body: { email: email.value.trim(), status: 'approved' } });
+        toast(`${email.value.trim()} approved`); refresh();
+      } }, email, h('button', { type: 'submit' }, 'Approve in advance')),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'access-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Access'), h('th', {}, 'Decided'), h('th', {}, ''))),
+        h('tbody', {},
+          data.admins.map((e) => h('tr', {}, h('td', {}, e), h('td', {}, pill('pass', 'Admin')), h('td', { class: 'note' }, 'ADMIN_EMAILS on the server'), h('td'))),
+          data.preapproved.map((e) => h('tr', {}, h('td', {}, e), h('td', {}, pill('pass', 'Approved')), h('td', { class: 'note' }, 'ALLOWED_EMAILS on the server'), h('td'))),
+          decided.map((r) => h('tr', {}, h('td', {}, r.email),
+            h('td', {}, r.status === 'approved' ? pill('pass', 'Approved') : pill('fail', 'No access')),
+            h('td', { class: 'note' }, `${fmt.date(r.decided_at)}${r.decided_by ? ' by ' + r.decided_by : ''}`),
+            h('td', { class: 'n' }, r.status === 'approved'
+              ? h('button', { class: 'ghost danger', onclick: () => { if (confirm(`Remove ${r.email}'s access?`)) decide(r, 'rejected'); } }, 'Remove access')
+              : h('button', { class: 'ghost', onclick: () => decide(r, 'approved') }, 'Approve'))))))),
+      h('p', { class: 'note' }, 'Admins and people in ALLOWED_EMAILS are set on the server (Render → Environment) and can\'t be removed here.')));
 }
 
 // ------------------------------------------------------------------ how to use

@@ -11,13 +11,14 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import auth
 from . import evaluators as ev
 from . import importers, scoring
 from .models import IS_SQLITE
-from .models import (Agent, AuditLog, Batch, EvalResult, Evaluator, GoldItem, GoldSet, ReferenceList, Run,
+from .models import (AccessRequest, Agent, AuditLog, Batch, EvalResult, Evaluator, GoldItem, GoldSet, ReferenceList, Run,
                      SessionLocal, init_db, new_key, now)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -57,12 +58,48 @@ async def require_login(request: Request, call_next):
         return JSONResponse({"detail": f"The upload is larger than {MAX_UPLOAD_MB:g} MB"}, status_code=413)
     path = request.url.path
     request.state.user = ""
+    request.state.access = "open"
     if auth.enabled() and path.startswith("/api/") and not path.startswith(auth.OPEN_PATHS):
         try:
-            request.state.user = auth.user_from_token(auth.token_from(request.headers, request.cookies))
+            email = auth.user_from_token(auth.token_from(request.headers, request.cookies))
         except auth.AuthError as e:
             return JSONResponse({"detail": str(e)}, status_code=e.status)
+        status = access_status(email)
+        request.state.user, request.state.access = email, status
+        # /api/me still answers, so the browser can show "waiting for approval"; the guides are readable too
+        if status not in ("admin", "approved") and path != "/api/me" and not path.startswith("/api/guides/"):
+            return JSONResponse({"detail": ACCESS_MESSAGES[status].format(email=email), "access": status}, status_code=403)
     return await call_next(request)
+
+
+ACCESS_MESSAGES = {"pending": "{email} is waiting for an admin to approve access",
+                   "rejected": "{email} does not have access to this Quality Hub",
+                   "not_invited": "{email} is not invited to this Quality Hub"}
+
+
+def access_status(email: str) -> str:
+    """admin | approved | pending | rejected | not_invited. In approval mode, the first sign-in of a new email
+    records an access request for the admins."""
+    if email in auth.admin_emails():
+        return "admin"
+    if email in auth.allowed_emails():
+        return "approved"
+    if not auth.approval_mode():
+        return "not_invited" if auth.allowed_emails() else "approved"
+    db = SessionLocal()
+    try:
+        row = db.query(AccessRequest).filter_by(email=email).first()
+        if row:
+            return row.status
+        db.add(AccessRequest(email=email, status="pending"))
+        try:
+            db.commit()
+        except IntegrityError:   # the same person's other tab got there first
+            db.rollback()
+            return db.query(AccessRequest).filter_by(email=email).one().status
+        return "pending"
+    finally:
+        db.close()
 
 
 def actor(request: Request, x_user: Optional[str] = Header(None)) -> str:
@@ -82,8 +119,76 @@ def health(db: Session = Depends(get_db)):
 
 
 @app.get("/api/me")
-def me(request: Request):
-    return {"email": getattr(request.state, "user", "") or None, "sign_in": auth.enabled()}
+def me(request: Request, db: Session = Depends(get_db)):
+    access = getattr(request.state, "access", "open")
+    pending = db.query(AccessRequest).filter_by(status="pending").count() if access == "admin" else 0
+    return {"email": getattr(request.state, "user", "") or None, "sign_in": auth.enabled(), "access": access,
+            "is_admin": access == "admin", "pending_requests": pending}
+
+
+# ---- access (approval mode): admins approve or reject the people who asked
+def require_admin(request: Request):
+    if getattr(request.state, "access", "") != "admin":
+        raise HTTPException(403, "Only admins can manage access")
+
+
+def access_row(r: AccessRequest) -> dict:
+    return {"id": r.id, "email": r.email, "status": r.status, "requested_at": r.requested_at,
+            "decided_at": r.decided_at, "decided_by": r.decided_by}
+
+
+@app.get("/api/access", dependencies=[Depends(require_admin)])
+def list_access(db: Session = Depends(get_db)):
+    rows = db.query(AccessRequest).order_by(AccessRequest.requested_at.desc()).all()
+    return {"requests": [access_row(r) for r in rows], "admins": sorted(auth.admin_emails()),
+            "preapproved": sorted(auth.allowed_emails() - auth.admin_emails())}
+
+
+class AccessIn(BaseModel):
+    email: Optional[str] = None
+    status: str = "approved"
+
+
+def _decide(db: Session, row: AccessRequest, status: str, who: str):
+    if status not in ("approved", "rejected", "pending"):
+        raise HTTPException(400, "status must be approved, rejected or pending")
+    row.status, row.decided_at, row.decided_by = status, now(), who
+    audit(db, None, who, f"access {status}", email=row.email)
+
+
+@app.post("/api/access", dependencies=[Depends(require_admin)])
+def add_access(body: AccessIn, db: Session = Depends(get_db), who: str = Depends(actor)):
+    """Approve an email before that person signs in."""
+    email = (body.email or "").strip().lower()
+    if "@" not in email:
+        raise HTTPException(400, "Enter an email address")
+    row = db.query(AccessRequest).filter_by(email=email).first()
+    if not row:
+        row = AccessRequest(email=email)
+        db.add(row)
+    _decide(db, row, body.status, who)
+    db.commit()
+    return access_row(row)
+
+
+@app.patch("/api/access/{rid}", dependencies=[Depends(require_admin)])
+def decide_access(rid: int, body: AccessIn, db: Session = Depends(get_db), who: str = Depends(actor)):
+    row = db.get(AccessRequest, rid)
+    if not row:
+        raise HTTPException(404, "No such request")
+    _decide(db, row, body.status, who)
+    db.commit()
+    return access_row(row)
+
+
+@app.delete("/api/access/{rid}", dependencies=[Depends(require_admin)])
+def delete_access(rid: int, db: Session = Depends(get_db), who: str = Depends(actor)):
+    row = db.get(AccessRequest, rid)
+    if row:
+        audit(db, None, who, "access removed", email=row.email)
+        db.delete(row)
+        db.commit()
+    return {"ok": True}
 
 
 def audit(db: Session, agent_id: Optional[int], who: str, action: str, **detail):

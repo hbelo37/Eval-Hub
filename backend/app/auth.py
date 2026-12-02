@@ -2,8 +2,12 @@
 
 Turned on by setting SUPABASE_URL (and SUPABASE_ANON_KEY for the browser). Without it, Quality Hub runs open, as on
 a laptop. When on, every /api call except the agent endpoints (which use the agent's API key) needs a Supabase
-access token, sent as "Authorization: Bearer <token>" or in the qh_token cookie. ALLOWED_EMAILS (comma separated)
-adds a second check on top of Supabase's invite-only sign-up.
+access token, sent as "Authorization: Bearer <token>" or in the qh_token cookie.
+
+Who gets in:
+- ADMIN_EMAILS set (approval mode): anyone can ask by signing in; they wait until an admin approves them on the
+  Access page. Admins always get in, and ALLOWED_EMAILS are approved in advance.
+- ADMIN_EMAILS empty (invite-only): only people invited in Supabase, and, when set, only ALLOWED_EMAILS.
 
 Tokens are checked with the project's signing keys (JWKS, current Supabase projects) or, for projects on the
 legacy shared secret, with SUPABASE_JWT_SECRET.
@@ -28,11 +32,24 @@ def public_config() -> dict:
     if not enabled():
         return {"enabled": False}
     return {"enabled": True, "supabase_url": os.environ["SUPABASE_URL"].rstrip("/"),
-            "anon_key": os.environ.get("SUPABASE_ANON_KEY", "")}
+            "anon_key": os.environ.get("SUPABASE_ANON_KEY", ""), "approval": approval_mode()}
+
+
+def _emails(var: str) -> set:
+    return {e.strip().lower() for e in os.environ.get(var, "").split(",") if e.strip()}
 
 
 def allowed_emails() -> set:
-    return {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+    return _emails("ALLOWED_EMAILS")
+
+
+def admin_emails() -> set:
+    return _emails("ADMIN_EMAILS")
+
+
+def approval_mode() -> bool:
+    """New people ask for access and an admin approves them (instead of being invited in Supabase)."""
+    return bool(admin_emails())
 
 
 @lru_cache(maxsize=4)
@@ -69,9 +86,6 @@ def user_from_token(token: Optional[str]) -> str:
     email = str(claims.get("email") or "").strip().lower()
     if not email:
         raise AuthError(401, "The sign-in token has no email")
-    allowed = allowed_emails()
-    if allowed and email not in allowed:
-        raise AuthError(403, f"{email} is not invited to this Quality Hub")
     return email
 
 

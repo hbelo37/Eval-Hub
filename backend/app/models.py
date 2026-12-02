@@ -244,6 +244,18 @@ class AuditLog(Base):
     created_at = Column(DateTime, default=now)
 
 
+class AccessRequest(Base):
+    """Who may use the hosted Quality Hub when an admin approves people (ADMIN_EMAILS): one row per email that
+    signed in, pending until an admin approves or rejects it."""
+    __tablename__ = "access_requests"
+    id = Column(Integer, primary_key=True)
+    email = Column(String(255), nullable=False, unique=True, index=True)
+    status = Column(String(12), default="pending")   # pending | approved | rejected
+    requested_at = Column(DateTime, default=now)
+    decided_at = Column(DateTime, nullable=True)
+    decided_by = Column(String(120), default="")
+
+
 # columns added after the first release; create_all does not add columns to existing tables
 _ADDED_COLUMNS = {"agents": {"io_schema": "JSON", "endpoint_url": "VARCHAR(500) DEFAULT ''", "health_components": "JSON"},
                   "evaluators": {"expected_source": "VARCHAR(10) DEFAULT 'gold'",

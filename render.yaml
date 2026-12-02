@@ -14,7 +14,9 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY   # Supabase → Project Settings → API Keys → anon / publishable key (public by design)
         sync: false
-      - key: ALLOWED_EMAILS  # comma separated: only these people can use Quality Hub
+      - key: ADMIN_EMAILS    # comma separated: you; anyone else asks by signing in and you approve them (Access page)
+        sync: false
+      - key: ALLOWED_EMAILS  # optional, comma separated: approved in advance
         sync: false
       - key: SUPABASE_JWT_SECRET # only for projects still on the legacy JWT secret; leave empty otherwise
         sync: false

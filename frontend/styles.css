@@ -182,7 +182,7 @@ pre.json { background: var(--gray-50); border: 1px solid var(--line); border-rad
 .qc-item .val { background: var(--bg); border-radius: 6px; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; }
 .qc-item .actions { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .qc-item.done { opacity: .6; }
-@media (max-width: 640px) { .qc-item { grid-template-columns: 1fr; } .page { padding: 16px; } .topbar { padding: 0 16px; gap: 16px; } .brand .brand-name, .who span { display: none; } }
+@media (max-width: 640px) { .qc-item { grid-template-columns: 1fr; } .page { padding: 16px; } .topbar { padding: 0 16px; gap: 16px; } .brand .brand-name, .who > span { display: none; } }
 
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; }
@@ -245,3 +245,8 @@ details.card > summary { cursor: pointer; font-weight: 600; }
   .guide-toc { position: static; }
   .guide { padding: 16px; }
 }
+
+/* Access (admins) */
+.access-link { display: inline-flex; align-items: center; gap: 6px; color: var(--gray-700); font-weight: 500; font-size: 13px; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
+.access-table td.n { white-space: nowrap; }

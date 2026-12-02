@@ -29,8 +29,10 @@ London"* into search filters (`job_title`, `industry`, `location`, …).
 
 ## 1. Sign in and add the agent
 
-1. Open Quality Hub. On the hosted version, enter your email and click the link you receive (only invited emails work).
-   Running it on your own laptop needs no sign-in.
+1. Open Quality Hub. On the hosted version, enter your email and click the link you receive. The first time, you see
+   *Waiting for approval* until an admin lets you in. Running it on your own laptop needs no sign-in.
+   - **Admins** see **Access** in the top bar, with the number of people waiting. Approve or reject them there, approve
+     someone in advance, or remove someone's access.
 2. Click **+ Add agent**, give it a name (e.g. *AI Search*) and a short description, and **Create agent**.
 
 The agent's page has these tabs, in the order you normally use them:
