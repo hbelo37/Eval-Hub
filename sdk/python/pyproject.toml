@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualityhub"
+version = "0.1.0"
+description = "Log AI agent runs to Quality Hub and run its rule-based evaluators locally"
+requires-python = ">=3.8"
+dependencies = []
+
+[tool.setuptools]
+packages = ["qualityhub"]
+
+[tool.setuptools.package-data]
+qualityhub = ["qualityhub.json", "evaluators.json"]

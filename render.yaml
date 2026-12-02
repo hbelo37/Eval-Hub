@@ -1,0 +1,22 @@
+# Render blueprint for Quality Hub (Render → New → Blueprint, pick this repository).
+# Values marked sync: false are asked for when the blueprint is created; see DEPLOY.md for where to find them.
+services:
+  - type: web
+    name: quality-hub
+    runtime: docker
+    plan: starter            # always on; "free" works too but sleeps after 15 minutes idle
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL    # Supabase → Connect → Session pooler connection string (with your password)
+        sync: false
+      - key: SUPABASE_URL    # Supabase → Project Settings → API → Project URL
+        sync: false
+      - key: SUPABASE_ANON_KEY   # Supabase → Project Settings → API Keys → anon / publishable key (public by design)
+        sync: false
+      - key: ALLOWED_EMAILS  # comma separated: only these people can use Quality Hub
+        sync: false
+      - key: SUPABASE_JWT_SECRET # only for projects still on the legacy JWT secret; leave empty otherwise
+        sync: false
+      - key: MAX_UPLOAD_MB
+        value: "25"

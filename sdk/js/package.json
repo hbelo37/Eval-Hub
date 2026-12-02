@@ -1,0 +1,10 @@
+{
+  "name": "qualityhub",
+  "version": "0.1.0",
+  "description": "Log AI agent runs to Quality Hub",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "qualityhub.json"],
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,16 @@
+# Only the app goes into the image: no local database, environments, company sample data or tests.
+**/.venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+backend/data
+backend/tests
+sdk/python/build
+sdk/python/*.egg-info
+samples
+examples
+.claude
+.git
+.DS_Store
+*.md
+!README.md

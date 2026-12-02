@@ -1,0 +1,17 @@
+backend/.venv/
+backend/data/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+
+# company sample data stays on this machine, not in the repository
+samples/
+# machine-specific and generated files
+.claude/
+.env
+.env.*
+sdk/python/build/
+sdk/python/*.egg-info/
+*.db
+*.sqlite
