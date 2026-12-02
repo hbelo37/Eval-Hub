@@ -66,8 +66,8 @@ async def require_login(request: Request, call_next):
             return JSONResponse({"detail": str(e)}, status_code=e.status)
         status = access_status(email)
         request.state.user, request.state.access = email, status
-        # /api/me still answers, so the browser can show "waiting for approval"; the guides are readable too
-        if status not in ("admin", "approved") and path != "/api/me" and not path.startswith("/api/guides/"):
+        # /api/me still answers, so the browser can show "waiting for approval"
+        if status not in ("admin", "approved") and path != "/api/me":
             return JSONResponse({"detail": ACCESS_MESSAGES[status].format(email=email), "access": status}, status_code=403)
     return await call_next(request)
 

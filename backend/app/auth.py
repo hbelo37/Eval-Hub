@@ -19,8 +19,8 @@ from typing import Optional
 
 import jwt
 
-# called by agents with their API key, or needed before signing in
-OPEN_PATHS = ("/api/auth/config", "/api/health", "/api/ingest", "/api/sdk/config")
+# called by agents with their API key, or needed before signing in (the How to use guides hold no data)
+OPEN_PATHS = ("/api/auth/config", "/api/health", "/api/ingest", "/api/sdk/config", "/api/guides/")
 
 
 def enabled() -> bool:

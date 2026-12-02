@@ -499,6 +499,7 @@ def test_supabase_sign_in_invited_only(monkeypatch):
     assert c.get("/api/health").status_code == 200
     assert c.get("/").status_code == 200                       # the page itself loads (it shows the sign-in screen)
     assert c.get("/api/agents").status_code == 401             # data needs a sign-in
+    assert c.get("/api/guides/how-to-use").status_code == 200  # the guide doesn't
     ok = {"Authorization": f"Bearer {token('QC@example.com')}"}
     assert c.get("/api/agents", headers=ok).status_code == 200
     assert c.get("/api/agents", cookies={"qh_token": token("lead@example.com")}).status_code == 200

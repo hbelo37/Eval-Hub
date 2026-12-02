@@ -97,7 +97,7 @@ async function start() {
     if (event === 'SIGNED_OUT') { document.querySelector('.who').replaceChildren(); signInScreen('You are signed out.'); }
   });
   const { data } = await SB.auth.getSession();
-  if (!data.session) { setToken(null); return signInScreen(); }
+  if (!data.session) { setToken(null); return location.hash.startsWith('#/guide') ? route() : signInScreen(); }
   setToken(data.session);
   if (location.hash.includes('access_token')) history.replaceState(null, '', location.pathname);
   const me = await api('/api/me').catch(() => ({}));
@@ -249,7 +249,11 @@ async function route() {
   }
   location.hash = '#/';
 }
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => {
+  // signed out, only the guide opens; everything else stays on the sign-in screen
+  if (AUTH.enabled && !TOKEN && !location.hash.startsWith('#/guide')) return signInScreen();
+  route();
+});
 
 // ------------------------------------------------------------------ overview
 async function overviewPage() {
