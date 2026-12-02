@@ -10,6 +10,8 @@ QC: gold set + outputs file ──────────┘                   
 QC: rubric ratings and counts in the dashboard ────────────┘
 ```
 
+**New here?** [HOW_TO_USE.md](HOW_TO_USE.md) walks through it step by step, from adding an agent to live monitoring.
+
 ## Put it live
 
 See [DEPLOY.md](DEPLOY.md): Supabase (Postgres and invite-only sign-in) plus Render (the server, from the `Dockerfile`).
